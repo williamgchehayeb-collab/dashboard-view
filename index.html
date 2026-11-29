@@ -122,8 +122,11 @@ function signInView(note = "", err = false) {
 async function load() {
   const { data: rows, error } = await sb.from("snapshot").select("data, updated_at").eq("id", 1).limit(1);
   // Signed out or the session expired: back to the sign-in screen, not a raw error
-  if (error && (error.code === "42501" || /permission|JWT/i.test(error.message))) { state.data = null; return signInView("Please sign in again."); }
+  // (When the page is open to everyone, visitors without a session read it directly;
+  // once it's locked to approved emails, they land here and get the sign-in screen.)
+  if (error && (error.code === "42501" || /permission|JWT/i.test(error.message))) { state.data = null; return signInView(state.email ? "Please sign in again." : ""); }
   if (error) { app.innerHTML = `<div class="center"><p class="note err">Couldn't load the numbers: ${esc(error.message)}</p></div>`; return; }
+  if (!rows.length && !state.email) { state.data = null; return signInView(); }
   if (!rows.length) {
     app.innerHTML = `<div class="center"><div class="card signin">
       <h1>No access yet</h1>
@@ -214,9 +217,9 @@ function render() {
       </tbody></table>` : `<p class="empty">No active subscriptions.</p>`}
     </section>
 
-    <footer><span>Signed in as ${esc(state.email)} · view only</span><button id="out">Sign out</button></footer>`;
+    <footer>${state.email ? `<span>Signed in as ${esc(state.email)} · view only</span><button id="out">Sign out</button>` : `<span>View only</span>`}</footer>`;
   document.getElementById("month").onchange = (e) => { state.month = e.target.value; render(); };
-  document.getElementById("out").onclick = signOut;
+  document.getElementById("out")?.addEventListener("click", signOut);
 }
 
 function ago(iso) {
@@ -229,15 +232,15 @@ function ago(iso) {
   return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-async function signOut() { await sb.auth.signOut(); state = { data: null, updatedAt: null, month: null, email: null }; signInView(); }
+async function signOut() { await sb.auth.signOut(); state = { data: null, updatedAt: null, month: null, email: null }; load(); }
 
 async function start() {
   const hashErr = new URLSearchParams(location.hash.slice(1)).get("error_description");
   const { data: { session } } = await sb.auth.getSession();
   if (location.hash) history.replaceState(null, "", location.pathname);
-  if (!session) return signInView(hashErr ? "That sign-in link didn't work (" + hashErr + "). Ask for a new one." : "", !!hashErr);
-  state.email = session.user.email;
-  await load();
+  if (hashErr) return signInView("That sign-in link didn't work (" + hashErr + "). Ask for a new one.", true);
+  state.email = session?.user.email ?? null;
+  await load(); // with no session this reads the open copy, or falls back to sign-in
 }
 
 sb.auth.onAuthStateChange((event, session) => { if (event === "SIGNED_IN" && session && !state.data) { state.email = session.user.email; load(); } });
