@@ -121,6 +121,8 @@ function signInView(note = "", err = false) {
 
 async function load() {
   const { data: rows, error } = await sb.from("snapshot").select("data, updated_at").eq("id", 1).limit(1);
+  // Signed out or the session expired: back to the sign-in screen, not a raw error
+  if (error && (error.code === "42501" || /permission|JWT/i.test(error.message))) { state.data = null; return signInView("Please sign in again."); }
   if (error) { app.innerHTML = `<div class="center"><p class="note err">Couldn't load the numbers: ${esc(error.message)}</p></div>`; return; }
   if (!rows.length) {
     app.innerHTML = `<div class="center"><div class="card signin">
