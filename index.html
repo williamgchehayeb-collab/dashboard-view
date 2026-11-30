@@ -113,7 +113,8 @@ const monthOf = (d) => String(d).slice(0, 7);
 const monthName = (m, style = "long") => new Date(m + "-01T00:00:00").toLocaleDateString("en-GB", { month: style, year: "numeric" });
 const dayName = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
-const STAGE = { todo: "To do", in_progress: "In progress", in_review: "In progress", on_hold: "On hold", done: "Done" };
+const STAGE = { todo: "To do", in_progress: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
+const PROJECT_STATUS = { planning: "Planning", active: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
 
 let state = { data: null, updatedAt: null, month: null, email: null };
 
@@ -185,6 +186,16 @@ function render() {
   const open = d.tasks.filter((x) => x.stage !== "done").sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
   const overdue = open.filter((x) => daysBetween(t, x.dueDate) < 0).length;
   const week = open.filter((x) => daysBetween(t, x.dueDate) <= 7).length;
+  // Projects still going, nearest estimated deadline first, with progress from their tasks
+  const projects = (d.projects || [])
+    .filter((p) => p.status !== "done")
+    .sort((a, b) => String(a.targetDate || "9999").localeCompare(String(b.targetDate || "9999")))
+    .map((p) => {
+      const pt = d.tasks.filter((x) => x.projectId === p.id);
+      const done = pt.filter((x) => x.stage === "done").length;
+      return { p, total: pt.length, done, left: p.targetDate ? daysBetween(t, p.targetDate) : null };
+    });
+  const projectName = (id) => (d.projects || []).find((p) => p.id === id)?.name;
   const subs = d.subscriptions.filter((s) => s.active).sort((a, b) => String(a.nextChargeDate).localeCompare(String(b.nextChargeDate)));
   const subsMonthly = subs.reduce((s, x) => s + (x.cycle === "monthly" ? x.amount : x.amount / 12), 0);
   const name = (d.users.find((u) => u.id === "me")?.name || "").split(" ")[0];
@@ -224,10 +235,18 @@ function render() {
           const dd = daysBetween(t, x.dueDate);
           const cls = dd < 0 ? "late" : dd <= 2 ? "soon" : "";
           const when = dd < 0 ? `${-dd}d overdue` : dd === 0 ? "Due today" : dd === 1 ? "Due tomorrow" : "Due " + dayName(x.dueDate);
-          return `<div class="task"><div><div>${esc(x.title)}</div><div class="sub">${esc(STAGE[x.stage] || x.stage)}</div></div><span class="pill ${cls}">${esc(when)}</span></div>`;
+          return `<div class="task"><div><div>${esc(x.title)}</div><div class="sub">${esc(STAGE[x.stage] || x.stage)}${projectName(x.projectId) ? " · " + esc(projectName(x.projectId)) : ""}</div></div><span class="pill ${cls}">${esc(when)}</span></div>`;
         }).join("") + (open.length > 8 ? `<p class="empty">and ${open.length - 8} more</p>` : "") : `<p class="empty">Nothing on the list.</p>`}
       </div>
     </section>
+
+    ${projects.length ? `<section class="card" style="margin-bottom:20px">
+      <div class="card-head"><h2>Projects</h2><span class="sub">${projects.length} in progress</span></div>
+      <ul class="plain">${projects.map(({ p, total, done, left }) => `
+        <li><div class="bar-top"><span>${esc(p.name)} <span class="sub">· ${esc(PROJECT_STATUS[p.status] || p.status)}</span></span><span class="sub tabular">${p.targetDate ? "Est. " + esc(dayName(p.targetDate)) + (left === null ? "" : left < 0 ? ` · <span class="flag over">${-left}d late</span>` : ` · ${left}d left`) : "No deadline"}</span></div>
+        <div class="bar"><span style="width:${total ? Math.round((done / total) * 100) : 0}%;background:var(--accent)"></span></div>
+        <div class="sub" style="margin-top:4px">${done} of ${total} ${total === 1 ? "task" : "tasks"} complete</div></li>`).join("")}</ul>
+    </section>` : ""}
 
     <section class="card" style="margin-bottom:20px">
       <div class="card-head"><h2>Expenses</h2><span class="sub">${esc(monthName(m))}</span></div>
