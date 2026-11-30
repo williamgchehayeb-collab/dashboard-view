@@ -152,13 +152,14 @@ function render() {
   const cats = new Map(d.categories.map((c) => [c.id, c]));
   const inMonth = d.expenses.filter((e) => monthOf(e.date) === m).sort((a, b) => b.date.localeCompare(a.date));
   const spent = inMonth.reduce((s, e) => s + e.amount, 0);
-  const budget = d.categories.reduce((s, c) => s + (c.monthlyBudget || 0), 0);
+  // One overall monthly budget (on the profile); older copies kept it per category
+  const budget = d.users.find((u) => u.id === "me")?.monthlyBudget ?? d.categories.reduce((s, c) => s + (c.monthlyBudget || 0), 0);
   const left = budget - spent;
-  const rows = d.categories.map((c) => {
-    const s = inMonth.filter((e) => e.categoryId === c.id).reduce((x, e) => x + e.amount, 0);
-    const st = c.monthlyBudget > 0 && s > c.monthlyBudget ? "over" : c.monthlyBudget > 0 && s >= c.monthlyBudget * 0.8 ? "near" : "ok";
-    return { c, s, st };
-  }).filter((r) => r.c.monthlyBudget > 0 || r.s > 0);
+  // Categories have no limits: where the money went, biggest first, as a share of the month
+  const rows = d.categories
+    .map((c) => ({ c, s: inMonth.filter((e) => e.categoryId === c.id).reduce((x, e) => x + e.amount, 0) }))
+    .filter((r) => r.s > 0)
+    .sort((a, b) => b.s - a.s);
   const open = d.tasks.filter((x) => x.stage !== "done").sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
   const overdue = open.filter((x) => daysBetween(t, x.dueDate) < 0).length;
   const week = open.filter((x) => daysBetween(t, x.dueDate) <= 7).length;
@@ -187,10 +188,10 @@ function render() {
 
     <section class="grid">
       <div class="card">
-        <div class="card-head"><h2>Budgets</h2><span class="sub">${esc(monthName(m))}</span></div>
-        ${rows.length ? `<ul class="plain">${rows.map(({ c, s, st }) => `
-          <li><div class="bar-top"><span>${esc(c.name)}</span><span class="sub tabular">${aed(s)} of ${aed(c.monthlyBudget)}${st === "over" ? '<span class="flag over">Over</span>' : st === "near" ? '<span class="flag near">Near limit</span>' : ""}</span></div>
-          <div class="bar"><span style="width:${c.monthlyBudget ? Math.min(100, (s / c.monthlyBudget) * 100) : s ? 100 : 0}%;background:${st === "over" ? "var(--error)" : `var(--cat-${esc(c.color)})`}"></span></div></li>`).join("")}</ul>` : `<p class="empty">No budgets set.</p>`}
+        <div class="card-head"><h2>Where it's going</h2><span class="sub">${esc(monthName(m))}</span></div>
+        ${rows.length ? `<ul class="plain">${rows.map(({ c, s }) => `
+          <li><div class="bar-top"><span>${esc(c.name)}</span><span class="sub tabular">${aed(s)} · ${Math.round((s / spent) * 100)}%</span></div>
+          <div class="bar"><span style="width:${(s / spent) * 100}%;background:var(--cat-${esc(c.color)})"></span></div></li>`).join("")}</ul>` : `<p class="empty">Nothing spent this month.</p>`}
       </div>
       <div class="card">
         <div class="card-head"><h2>Open tasks</h2><span class="sub">${open.length} open</span></div>
