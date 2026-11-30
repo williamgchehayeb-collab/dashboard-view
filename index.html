@@ -86,6 +86,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "implici
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const aed = (n) => "AED " + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const usd = (n) => (n === undefined || n === null ? "" : "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
 const today = () => new Date().toLocaleDateString("en-CA");
 const monthOf = (d) => String(d).slice(0, 7);
 const monthName = (m, style = "long") => new Date(m + "-01T00:00:00").toLocaleDateString("en-GB", { month: style, year: "numeric" });
@@ -207,14 +208,14 @@ function render() {
     <section class="card" style="margin-bottom:20px">
       <div class="card-head"><h2>Expenses</h2><span class="sub">${esc(monthName(m))}</span></div>
       ${inMonth.length ? `<table><thead><tr><th>Date</th><th>What</th><th>Category</th><th class="num">Amount</th></tr></thead><tbody>
-        ${inMonth.map((e) => { const c = cats.get(e.categoryId); return `<tr><td class="tabular">${esc(dayName(e.date))}</td><td>${esc(e.note)}${e.reason ? `<div class="sub">${esc(e.reason)}</div>` : ""}</td><td><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</td><td class="num tabular">${aed(e.amount)}</td></tr>`; }).join("")}
+        ${inMonth.map((e) => { const c = cats.get(e.categoryId); return `<tr><td class="tabular">${esc(dayName(e.date))}</td><td>${esc(e.note)}${e.reason ? `<div class="sub">${esc(e.reason)}</div>` : ""}</td><td><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</td><td class="num tabular">${aed(e.amount)}${e.usdAmount !== undefined ? `<div class="sub">${usd(e.usdAmount)}</div>` : ""}</td></tr>`; }).join("")}
       </tbody></table>` : `<p class="empty">No expenses this month.</p>`}
     </section>
 
     <section class="card">
       <div class="card-head"><h2>Subscriptions</h2><span class="sub tabular">${aed(subsMonthly)} a month</span></div>
       ${subs.length ? `<table><thead><tr><th>Name</th><th>Next charge</th><th class="num">Amount</th></tr></thead><tbody>
-        ${subs.map((s) => `<tr><td>${esc(s.name)}${s.vendor && s.vendor !== s.name ? `<div class="sub">${esc(s.vendor)}</div>` : ""}</td><td class="tabular">${esc(dayName(s.nextChargeDate))}</td><td class="num tabular">${aed(s.amount)} / ${s.cycle === "yearly" ? "year" : "month"}</td></tr>`).join("")}
+        ${subs.map((s) => `<tr><td>${esc(s.name)}${s.vendor && s.vendor !== s.name ? `<div class="sub">${esc(s.vendor)}</div>` : ""}</td><td class="tabular">${esc(dayName(s.nextChargeDate))}</td><td class="num tabular">${aed(s.amount)} / ${s.cycle === "yearly" ? "year" : "month"}${s.usdAmount !== undefined ? `<div class="sub">${usd(s.usdAmount)}</div>` : ""}</td></tr>`).join("")}
       </tbody></table>` : `<p class="empty">No active subscriptions.</p>`}
     </section>
 
