@@ -67,6 +67,9 @@
   .note.err { color: var(--error); }
   footer { margin-top: 28px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; color: var(--fg2); font-size: 13px; }
   footer button { padding: 4px 12px; font-size: 13px; }
+  .cur { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--track); }
+  .cur button { border: 0; background: transparent; padding: 4px 12px; font-size: 13px; color: var(--fg2); }
+  .cur button.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 </style>
 </head>
 <body>
@@ -85,8 +88,15 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "implici
 
 const app = document.getElementById("app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const aed = (n) => "AED " + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
-const usd = (n) => (n === undefined || n === null ? "" : "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+// Everything is stored in AED; the AED | $ switch shows it in dollars at the peg
+const AED_PER_USD = 3.6725;
+const num = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const showCur = () => (localStorage.getItem("dashboard-view:currency") === "USD" ? "USD" : "AED");
+const aed = (n) => (showCur() === "USD" ? "$" + num(Number(n || 0) / AED_PER_USD) : "AED " + num(n));
+const usd = (n) => "$" + num(n);
+/** A row in the shown currency (exact dollars when it was typed in dollars), and the other one */
+const rowAmt = (r) => (showCur() === "USD" ? usd(r.usdAmount ?? r.amount / AED_PER_USD) : "AED " + num(r.amount));
+const rowOther = (r) => (showCur() === "USD" ? "AED " + num(r.amount) : usd(r.usdAmount ?? r.amount / AED_PER_USD));
 const today = () => new Date().toLocaleDateString("en-CA");
 const monthOf = (d) => String(d).slice(0, 7);
 const monthName = (m, style = "long") => new Date(m + "-01T00:00:00").toLocaleDateString("en-GB", { month: style, year: "numeric" });
@@ -176,9 +186,12 @@ function render() {
         <h1>${name && name !== "You" ? esc(name) + "'s dashboard" : "Personal Dashboard"}</h1>
         <div class="sub">AI spending and work, updated ${esc(ago(state.updatedAt))}</div>
       </div>
+      <div class="row">
+      <div class="cur" role="radiogroup" aria-label="Show amounts in">${["AED", "USD"].map((c) => `<button type="button" role="radio" aria-checked="${showCur() === c}" data-cur="${c}" class="${showCur() === c ? "on" : ""}">${c === "USD" ? "$ USD" : "AED"}</button>`).join("")}</div>
       <label class="row sub">Month
         <select id="month">${months.map((x) => `<option value="${x}" ${x === m ? "selected" : ""}>${esc(monthName(x))}</option>`).join("")}</select>
       </label>
+      </div>
     </header>
 
     <section class="tiles">
@@ -208,19 +221,20 @@ function render() {
     <section class="card" style="margin-bottom:20px">
       <div class="card-head"><h2>Expenses</h2><span class="sub">${esc(monthName(m))}</span></div>
       ${inMonth.length ? `<table><thead><tr><th>Date</th><th>What</th><th>Category</th><th class="num">Amount</th></tr></thead><tbody>
-        ${inMonth.map((e) => { const c = cats.get(e.categoryId); return `<tr><td class="tabular">${esc(dayName(e.date))}</td><td>${esc(e.note)}${e.reason ? `<div class="sub">${esc(e.reason)}</div>` : ""}</td><td><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</td><td class="num tabular">${aed(e.amount)}${e.usdAmount !== undefined ? `<div class="sub">${usd(e.usdAmount)}</div>` : ""}</td></tr>`; }).join("")}
+        ${inMonth.map((e) => { const c = cats.get(e.categoryId); return `<tr><td class="tabular">${esc(dayName(e.date))}</td><td>${esc(e.note)}${e.reason ? `<div class="sub">${esc(e.reason)}</div>` : ""}</td><td><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</td><td class="num tabular">${rowAmt(e)}<div class="sub">${rowOther(e)}</div></td></tr>`; }).join("")}
       </tbody></table>` : `<p class="empty">No expenses this month.</p>`}
     </section>
 
     <section class="card">
       <div class="card-head"><h2>Subscriptions</h2><span class="sub tabular">${aed(subsMonthly)} a month</span></div>
       ${subs.length ? `<table><thead><tr><th>Name</th><th>Next charge</th><th class="num">Amount</th></tr></thead><tbody>
-        ${subs.map((s) => `<tr><td>${esc(s.name)}${s.vendor && s.vendor !== s.name ? `<div class="sub">${esc(s.vendor)}</div>` : ""}</td><td class="tabular">${esc(dayName(s.nextChargeDate))}</td><td class="num tabular">${aed(s.amount)} / ${s.cycle === "yearly" ? "year" : "month"}${s.usdAmount !== undefined ? `<div class="sub">${usd(s.usdAmount)}</div>` : ""}</td></tr>`).join("")}
+        ${subs.map((s) => `<tr><td>${esc(s.name)}${s.vendor && s.vendor !== s.name ? `<div class="sub">${esc(s.vendor)}</div>` : ""}</td><td class="tabular">${esc(dayName(s.nextChargeDate))}</td><td class="num tabular">${rowAmt(s)} / ${s.cycle === "yearly" ? "year" : "month"}<div class="sub">${rowOther(s)}</div></td></tr>`).join("")}
       </tbody></table>` : `<p class="empty">No active subscriptions.</p>`}
     </section>
 
     <footer>${state.email ? `<span>Signed in as ${esc(state.email)} · view only</span><button id="out">Sign out</button>` : `<span>View only</span>`}</footer>`;
   document.getElementById("month").onchange = (e) => { state.month = e.target.value; render(); };
+  document.querySelectorAll("[data-cur]").forEach((b) => (b.onclick = () => { localStorage.setItem("dashboard-view:currency", b.dataset.cur); render(); }));
   document.getElementById("out")?.addEventListener("click", signOut);
 }
 
