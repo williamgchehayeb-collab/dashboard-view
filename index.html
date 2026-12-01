@@ -174,13 +174,16 @@ function render() {
   const d = state.data, m = state.month, t = today();
   const cats = new Map(d.categories.map((c) => [c.id, c]));
   const inMonth = d.expenses.filter((e) => monthOf(e.date) === m).sort((a, b) => b.date.localeCompare(a.date));
-  const spent = inMonth.reduce((s, e) => s + e.amount, 0);
+  // Charges dated after today are listed but not counted as spent until their day
+  const later = (e) => e.date > t;
+  const spent = inMonth.filter((e) => !later(e)).reduce((s, e) => s + e.amount, 0);
+  const scheduled = inMonth.filter(later).reduce((s, e) => s + e.amount, 0);
   // One overall monthly budget (on the profile); older copies kept it per category
   const budget = d.users.find((u) => u.id === "me")?.monthlyBudget ?? d.categories.reduce((s, c) => s + (c.monthlyBudget || 0), 0);
   const left = budget - spent;
   // Categories have no limits: where the money went, biggest first, as a share of the month
   const rows = d.categories
-    .map((c) => ({ c, s: inMonth.filter((e) => e.categoryId === c.id).reduce((x, e) => x + e.amount, 0) }))
+    .map((c) => ({ c, s: inMonth.filter((e) => e.categoryId === c.id && !later(e)).reduce((x, e) => x + e.amount, 0) }))
     .filter((r) => r.s > 0)
     .sort((a, b) => b.s - a.s);
   const open = d.tasks.filter((x) => x.stage !== "done").sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
@@ -217,7 +220,7 @@ function render() {
     </header>
 
     <section class="tiles">
-      <div class="card tile"><div class="label">Spent in ${esc(monthName(m, "short"))}</div><div class="value tabular">${aed(spent)}</div><div class="sub">${inMonth.length} ${inMonth.length === 1 ? "expense" : "expenses"}</div></div>
+      <div class="card tile"><div class="label">${scheduled ? "Spent so far" : "Spent in " + esc(monthName(m, "short"))}</div><div class="value tabular">${aed(spent)}</div><div class="sub">${inMonth.length} ${inMonth.length === 1 ? "expense" : "expenses"}${scheduled ? " · " + aed(scheduled) + " scheduled" : ""}</div></div>
       <div class="card tile ${left < 0 ? "bad" : ""}"><div class="label">${left >= 0 ? "Left to spend" : "Over budget by"}</div><div class="value tabular">${aed(Math.abs(left))}</div><div class="sub">${budget ? Math.round((spent / budget) * 100) : 0}% of ${aed(budget)} used</div></div>
       <div class="card tile ${overdue ? "bad" : ""}"><div class="label">Tasks due this week</div><div class="value tabular">${week}</div><div class="sub">${overdue ? overdue + " overdue" : "None overdue"}</div></div>
     </section>
@@ -251,7 +254,7 @@ function render() {
     <section class="card" style="margin-bottom:20px">
       <div class="card-head"><h2>Expenses</h2><span class="sub">${esc(monthName(m))}</span></div>
       ${inMonth.length ? `<table class="exp"><thead><tr><th>Date</th><th>What</th><th class="col-cat">Category</th><th class="num">Amount</th></tr></thead><tbody>
-        ${inMonth.map((e) => { const c = cats.get(e.categoryId); return `<tr><td class="tabular">${esc(dayName(e.date))}</td><td>${esc(e.note)}<div class="sub cat-m"><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</div>${e.reason ? `<div class="sub reason">${esc(e.reason)}</div>` : ""}</td><td class="col-cat"><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</td><td class="num tabular">${rowAmt(e)}<div class="sub">${rowOther(e)}</div></td></tr>`; }).join("")}
+        ${inMonth.map((e) => { const c = cats.get(e.categoryId); return `<tr><td class="tabular">${esc(dayName(e.date))}</td><td>${esc(e.note)}${later(e) ? ` <span class="pill soon">Scheduled</span>` : ""}<div class="sub cat-m"><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</div>${e.reason ? `<div class="sub reason">${esc(e.reason)}</div>` : ""}</td><td class="col-cat"><span class="dot" style="background:var(--cat-${esc(c?.color || "blue")})"></span>${esc(c?.name || "Other")}</td><td class="num tabular">${rowAmt(e)}<div class="sub">${rowOther(e)}</div></td></tr>`; }).join("")}
       </tbody></table>` : `<p class="empty">No expenses this month.</p>`}
     </section>
 
