@@ -124,6 +124,7 @@ let quoteShift = 0;
 const quoteNow = () => QUOTES[(((dayIndex() + quoteShift) % QUOTES.length) + QUOTES.length) % QUOTES.length];
 
 const STAGE = { todo: "To do", in_progress: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
+const PROJECT_GROUP = { client: "Client", internal: "Internal", personal: "Personal", joint: "Joint" };
 const PROJECT_STATUS = { planning: "Planning", active: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
 
 let state = { data: null, updatedAt: null, month: null, email: null };
@@ -261,7 +262,7 @@ function render() {
     ${projects.length ? `<section class="card" style="margin-bottom:20px">
       <div class="card-head"><h2>Projects</h2><span class="sub">${projects.length} in progress</span></div>
       <ul class="plain">${projects.map(({ p, total, done, left }) => `
-        <li><div class="bar-top"><span>${esc(p.name)} <span class="sub">· ${esc(PROJECT_STATUS[p.status] || p.status)}</span></span><span class="sub tabular">${p.targetDate ? "Est. " + esc(dayName(p.targetDate)) + (left === null ? "" : left < 0 ? ` · <span class="flag over">${-left}d late</span>` : ` · ${left}d left`) : "No deadline"}</span></div>
+        <li><div class="bar-top"><span>${esc(p.name)} <span class="sub">· ${esc(PROJECT_GROUP[p.group] || "Personal")} · ${esc(PROJECT_STATUS[p.status] || p.status)}</span></span><span class="sub tabular">${p.targetDate ? "Est. " + esc(dayName(p.targetDate)) + (left === null ? "" : left < 0 ? ` · <span class="flag over">${-left}d late</span>` : ` · ${left}d left`) : "No deadline"}</span></div>
         <div class="bar"><span style="width:${total ? Math.round((done / total) * 100) : 0}%;background:var(--accent)"></span></div>
         <div class="sub" style="margin-top:4px">${done} of ${total} ${total === 1 ? "task" : "tasks"} complete</div></li>`).join("")}</ul>
     </section>` : ""}
