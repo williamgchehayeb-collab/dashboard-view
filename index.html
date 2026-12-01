@@ -71,6 +71,10 @@
   .cur button { border: 0; background: transparent; padding: 4px 12px; font-size: 13px; color: var(--fg2); white-space: nowrap; }
   td.tabular, td.num { white-space: nowrap; }
   .cat-m { display: none; }
+  .quote { margin-bottom: 16px; padding: 18px 24px; }
+  .quote-text { font-size: 17px; line-height: 1.45; font-weight: 500; }
+  .quote-foot { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .quote-foot button { padding: 4px 12px; font-size: 13px; }
   /* Phones: category moves under each item, the long reason is dropped */
   @media (max-width: 600px) {
     .wrap { padding: 20px 14px 48px; }
@@ -113,6 +117,12 @@ const monthOf = (d) => String(d).slice(0, 7);
 const monthName = (m, style = "long") => new Date(m + "-01T00:00:00").toLocaleDateString("en-GB", { month: style, year: "numeric" });
 const dayName = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+// Quote of the day: famous people and everyday life rules (no religious quotes, by choice)
+const QUOTES = [{"t":"Well done is better than well said.","s":"Benjamin Franklin"},{"t":"The best way to predict the future is to invent it.","s":"Alan Kay"},{"t":"The only way to do great work is to love what you do.","s":"Steve Jobs"},{"t":"Genius is one percent inspiration and ninety-nine percent perspiration.","s":"Thomas Edison"},{"t":"Do what you can, with what you have, where you are.","s":"Theodore Roosevelt"},{"t":"You miss 100% of the shots you don't take.","s":"Wayne Gretzky"},{"t":"Done is better than perfect.","s":"Sheryl Sandberg"},{"t":"If you want to go fast, go alone. If you want to go far, go together.","s":"African proverb"},{"t":"Great things are done by a series of small things brought together.","s":"Vincent van Gogh"},{"t":"Imagination is more important than knowledge.","s":"Albert Einstein"},{"t":"Hard work beats talent when talent doesn't work hard.","s":"Tim Notke"},{"t":"Wealth is not money. Wealth lies in men.","s":"Sheikh Zayed bin Sultan Al Nahyan"},{"t":"Energy and persistence conquer all things.","s":"Benjamin Franklin"},{"t":"Nothing will work unless you do.","s":"Maya Angelou"},{"t":"If something takes less than two minutes, do it immediately instead of letting it become tomorrow's problem.","s":"The 2-Minute Rule"},{"t":"Done at 80% is usually better than perfect but never finished.","s":"The 80% Rule"},{"t":"Don't let the first thing you consume each day be someone else's life.","s":"The No-Phone Morning"},{"t":"Most people are too busy thinking about themselves to notice your embarrassing moments, so relax.","s":"Nobody's Really Watching"},{"t":"When you're overthinking, go for a walk and let your brain reset.","s":"The Walking Cheat Code"},{"t":"Don't fill every quiet moment with your phone; boredom is where random ideas appear.","s":"The Boredom Cheat Code"},{"t":"When you're angry, wait before sending the message you'll regret tomorrow.","s":"The 24-Hour Rule"},{"t":"Do your best, but don't let the outcome determine your entire mood.","s":"The Detachment Rule"},{"t":"Compare yourself to who you were yesterday, not someone else's highlight reel.","s":"The Comparison Trap"},{"t":"Automate your savings so your future self gets paid before your present self can spend it.","s":"The Money Cheat Code"},{"t":"Remembering someone's name makes them feel like you actually care about them.","s":"The Social Cheat Code"},{"t":"Act before you feel ready because confidence usually comes after doing the thing.","s":"The Confidence Rule"},{"t":"A \"no\" gives you information instead of leaving you wondering.","s":"The Rejection Cheat Code"},{"t":"If you can explain something simply, you probably understand it.","s":"The Explain-It-Simply Test"},{"t":"Protect your time like money because you can earn more money but never more time.","s":"The Time Cheat Code"},{"t":"Before doing something, ask whether your future self will thank you or hate you for it.","s":"The Future-Self Test"},{"t":"Take pictures and write things down because today's ordinary moments eventually become memories.","s":"The Memory Rule"},{"t":"Being bad at something is the entry fee for eventually becoming good at it.","s":"The Beginner's Fee"},{"t":"You don't need a complicated excuse to say no to something you don't want to do.","s":"Say No Without a Reason"},{"t":"Consistently doing what you say you'll do is one of the easiest ways to become trustworthy.","s":"The Reputation Rule"},{"t":"Sometimes the smartest move is realizing an argument isn't worth winning.","s":"The Not-Worth-Winning Rule"},{"t":"When everything feels overwhelming, pick one task and finish that first.","s":"The One-Thing Cheat Code"},{"t":"The more you appreciate what you have, the less power negativity has over you.","s":"The Gratitude Cheat Code"},{"t":"Fix your sleep before trying to fix your entire life.","s":"The Sleep Fix"},{"t":"People usually appreciate being understood more than being impressed.","s":"The Listening Cheat Code"},{"t":"Make good habits easy and bad habits annoying to access.","s":"The Environment Rule"},{"t":"Spend more time around people and activities that leave you energized rather than constantly drained.","s":"The Energy Rule"},{"t":"Exercise, sleep, decent food, and sunlight solve more everyday problems than people want to admit.","s":"The Health Cheat Code"},{"t":"Not getting what you want can sometimes save you from something you didn't need.","s":"The Art of Losing"},{"t":"Asking \"why?\" five times can reveal the real problem hiding underneath the obvious one.","s":"The Five Whys"}];
+const dayIndex = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); };
+let quoteShift = 0;
+const quoteNow = () => QUOTES[(((dayIndex() + quoteShift) % QUOTES.length) + QUOTES.length) % QUOTES.length];
+
 const STAGE = { todo: "To do", in_progress: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
 const PROJECT_STATUS = { planning: "Planning", active: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
 
@@ -219,6 +229,11 @@ function render() {
       </div>
     </header>
 
+    <section class="card quote">
+      <div class="quote-text">“${esc(quoteNow().t)}”</div>
+      <div class="quote-foot"><span class="sub">${esc(quoteNow().s)} · quote of the day</span><button type="button" id="another">Another</button></div>
+    </section>
+
     <section class="tiles">
       <div class="card tile"><div class="label">${scheduled ? "Spent so far" : "Spent in " + esc(monthName(m, "short"))}</div><div class="value tabular">${aed(spent)}</div><div class="sub">${inMonth.length} ${inMonth.length === 1 ? "expense" : "expenses"}${scheduled ? " · " + aed(scheduled) + " scheduled" : ""}</div></div>
       <div class="card tile ${left < 0 ? "bad" : ""}"><div class="label">${left >= 0 ? "Left to spend" : "Over budget by"}</div><div class="value tabular">${aed(Math.abs(left))}</div><div class="sub">${budget ? Math.round((spent / budget) * 100) : 0}% of ${aed(budget)} used</div></div>
@@ -266,6 +281,7 @@ function render() {
     </section>
 
     <footer>${state.email ? `<span>Signed in as ${esc(state.email)} · view only</span><button id="out">Sign out</button>` : `<span>View only</span>`}</footer>`;
+  document.getElementById("another").onclick = () => { quoteShift++; render(); };
   document.getElementById("month").onchange = (e) => { state.month = e.target.value; render(); };
   document.querySelectorAll("[data-cur]").forEach((b) => (b.onclick = () => { localStorage.setItem("dashboard-view:currency", b.dataset.cur); render(); }));
   document.getElementById("out")?.addEventListener("click", signOut);
