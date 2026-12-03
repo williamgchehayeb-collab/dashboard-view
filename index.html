@@ -59,6 +59,19 @@
   .pill { font-size: 12px; font-weight: 500; padding: 2px 10px; border-radius: 999px; background: var(--track); color: var(--fg2); white-space: nowrap; }
   .pill.late { background: var(--error-tint); color: var(--error); }
   .pill.soon { background: var(--warn-tint); color: var(--warn); }
+  /* Deadline badge, same as the dashboard: blue with time left, amber within a week, red when due or late */
+  .due { display: inline-flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; padding: 4px 10px; border-radius: 8px; line-height: 1.25; background: rgba(10,102,255,.1); color: var(--accent); white-space: nowrap; }
+  .due b { font-size: 13px; font-weight: 600; } .due small { font-size: 11px; font-weight: 500; opacity: .8; }
+  .due.soon { background: var(--warn-tint); color: var(--warn); } .due.late { background: var(--error-tint); color: var(--error); }
+  details.task { display: block; padding: 0; }
+  details.task > summary { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; cursor: pointer; list-style: none; }
+  details.task > summary::-webkit-details-marker { display: none; }
+  details.task > summary .chev { display: inline-block; margin-right: 6px; color: var(--fg2); transition: transform .15s; }
+  details.task[open] > summary .chev { transform: rotate(90deg); }
+  .task-body { padding: 0 0 12px 18px; font-size: 13px; }
+  .task-body h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg2); }
+  .task-body p { margin: 0; white-space: pre-line; }
+  .task-body .comment { padding: 6px 0; border-top: 1px solid var(--line); } .task-body .comment:first-of-type { border-top: 0; }
   .empty { color: var(--fg2); font-size: 14px; padding: 8px 0; }
   .center { min-height: 80vh; display: grid; place-items: center; }
   .signin { width: min(400px, 100%); }
@@ -126,6 +139,18 @@ const quoteNow = () => QUOTES[(((dayIndex() + quoteShift) % QUOTES.length) + QUO
 const STAGE = { todo: "To do", in_progress: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
 const PROJECT_GROUP = { client: "Client", internal: "Internal", personal: "Personal", joint: "Joint" };
 const PROJECT_STATUS = { planning: "Planning", active: "In progress", in_review: "Awaiting review", on_hold: "On hold", done: "Complete" };
+
+/** Deadline badge like the dashboard: "Due 31 Dec" over "27d left" */
+function duePill(date, today) {
+  if (!date) return `<span class="pill">No deadline</span>`;
+  const dd = daysBetween(today, date);
+  const cls = dd <= 0 ? "late" : dd <= 7 ? "soon" : "";
+  const when = dd < 0 ? `${-dd}d overdue` : dd === 0 ? "today" : dd === 1 ? "tomorrow" : `${dd}d left`;
+  return `<span class="due ${cls}"><b>Due ${esc(dayName(date))}</b><small>${when}</small></span>`;
+}
+/** Tasks the viewer has opened stay open when the page redraws */
+const openTasks = new Set();
+document.addEventListener("toggle", (e) => { const el = e.target; if (el.matches?.("details.task")) el.open ? openTasks.add(el.dataset.id) : openTasks.delete(el.dataset.id); }, true);
 
 let state = { data: null, updatedAt: null, month: null, email: null };
 
@@ -251,10 +276,10 @@ function render() {
       <div class="card">
         <div class="card-head"><h2>Open tasks</h2><span class="sub">${open.length} open</span></div>
         ${open.length ? open.slice(0, 8).map((x) => {
-          const dd = daysBetween(t, x.dueDate);
-          const cls = dd < 0 ? "late" : dd <= 2 ? "soon" : "";
-          const when = dd < 0 ? `${-dd}d overdue` : dd === 0 ? "Due today" : dd === 1 ? "Due tomorrow" : "Due " + dayName(x.dueDate);
-          return `<div class="task"><div><div>${esc(x.title)}</div><div class="sub">${esc(STAGE[x.stage] || x.stage)}${projectName(x.projectId) ? " · " + esc(projectName(x.projectId)) : ""}</div></div><span class="pill ${cls}">${esc(when)}</span></div>`;
+          const comments = x.comments || [];
+          return `<details class="task" data-id="${esc(x.id)}" ${openTasks.has(x.id) ? "open" : ""}><summary><div><div><span class="chev" aria-hidden="true">›</span>${esc(x.title)}</div><div class="sub">${esc(STAGE[x.stage] || x.stage)}${projectName(x.projectId) ? " · " + esc(projectName(x.projectId)) : ""}${comments.length ? " · " + comments.length + (comments.length === 1 ? " comment" : " comments") : ""}</div></div>${duePill(x.dueDate, t)}</summary>
+            <div class="task-body"><h3>Details</h3><p class="${x.description ? "" : "sub"}">${x.description ? esc(x.description) : "No details yet."}</p>
+            <h3>Comments</h3>${comments.length ? comments.map((c) => `<div class="comment"><div class="sub">${esc((d.users.find((u) => u.id === c.authorId)?.name || "").split(" ")[0] || "Someone")} · ${esc(dayName(String(c.createdAt).slice(0, 10)))}</div><p>${esc(c.body)}</p></div>`).join("") : `<p class="sub">No comments yet.</p>`}</div></details>`;
         }).join("") + (open.length > 8 ? `<p class="empty">and ${open.length - 8} more</p>` : "") : `<p class="empty">Nothing on the list.</p>`}
       </div>
     </section>
@@ -262,7 +287,7 @@ function render() {
     ${projects.length ? `<section class="card" style="margin-bottom:20px">
       <div class="card-head"><h2>Projects</h2><span class="sub">${projects.length} in progress</span></div>
       <ul class="plain">${projects.map(({ p, total, done, left }) => `
-        <li><div class="bar-top"><span>${esc(p.name)} <span class="sub">· ${esc(PROJECT_GROUP[p.group] || "Personal")} · ${esc(PROJECT_STATUS[p.status] || p.status)}</span></span><span class="sub tabular">${p.targetDate ? "Est. " + esc(dayName(p.targetDate)) + (left === null ? "" : left < 0 ? ` · <span class="flag over">${-left}d late</span>` : ` · ${left}d left`) : "No deadline"}</span></div>
+        <li><div class="bar-top"><span>${esc(p.name)} <span class="sub">· ${esc(PROJECT_GROUP[p.group] || "Personal")} · ${esc(PROJECT_STATUS[p.status] || p.status)}</span></span>${duePill(p.targetDate, t)}</div>
         <div class="bar"><span style="width:${total ? Math.round((done / total) * 100) : 0}%;background:var(--accent)"></span></div>
         <div class="sub" style="margin-top:4px">${done} of ${total} ${total === 1 ? "task" : "tasks"} complete</div></li>`).join("")}</ul>
     </section>` : ""}
